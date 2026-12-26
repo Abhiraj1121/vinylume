@@ -1,0 +1,110 @@
+{
+  "name": "vinylume",
+  "version": "0.2.1",
+  "license": "MIT",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "vite build && electron .",
+    "dist": "vite build && electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "music-metadata": "^10.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.0",
+    "electron": "^37.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.0.0",
+    "motion": "^12.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "description": "Music player for Windows with a floating island",
+  "author": "Vinylume contributors",
+  "build": {
+    "appId": "io.github.vinylume",
+    "productName": "Vinylume",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "ai.cjs",
+      "online.cjs",
+      "extra.cjs",
+      "dist/**",
+      "LICENSE",
+      "assets/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Vinylume-Setup-${version}.exe",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico"
+    },
+    "directories": {
+      "output": "release"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build/icons",
+      "category": "AudioVideo"
+    },
+    "fileAssociations": [
+      {
+        "ext": "mp3",
+        "name": "Vinylume.mp3",
+        "description": "MP3 audio",
+        "icon": "assets/icon.ico"
+      },
+      {
+        "ext": "flac",
+        "name": "Vinylume.flac",
+        "description": "FLAC audio",
+        "icon": "assets/icon.ico"
+      },
+      {
+        "ext": "m4a",
+        "name": "Vinylume.m4a",
+        "description": "M4A audio",
+        "icon": "assets/icon.ico"
+      },
+      {
+        "ext": "aac",
+        "name": "Vinylume.aac",
+        "description": "AAC audio",
+        "icon": "assets/icon.ico"
+      },
+      {
+        "ext": "ogg",
+        "name": "Vinylume.ogg",
+        "description": "OGG audio",
+        "icon": "assets/icon.ico"
+      },
+      {
+        "ext": "opus",
+        "name": "Vinylume.opus",
+        "description": "OPUS audio",
+        "icon": "assets/icon.ico"
+      },
+      {
+        "ext": "wav",
+        "name": "Vinylume.wav",
+        "description": "WAV audio",
+        "icon": "assets/icon.ico"
+      }
+    ]
+  },
+  "overrides": {
+    "extract-zip": {
+      "yauzl": "3.4.0"
+    }
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

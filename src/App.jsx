@@ -1,0 +1,169 @@
+import { useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { useCover } from './useCover.js';
+import { usePlayer } from './usePlayer.js';
+import Lyrics from './Lyrics.jsx';
+import Settings from './Settings.jsx';
+import { spring, useEqualizer, useSettings } from './settings.js';
+import Home from './Home.jsx';
+import { useStats } from './useStats.js';
+import Online from './Online.jsx';
+import Devices from './Devices.jsx';
+import Pick from './Pick.jsx';
+import Controls from './Controls.jsx';
+import { useLyricLine } from './useLyricLine.js';
+import Wave from './Wave.jsx';
+import { Icon } from './icons.jsx';
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+export default function App() {
+  const p = usePlayer();
+  const [s, set] = useSettings();
+  const cover = useCover(p.song?.url, s.hue);
+  useEqualizer(p.audio, s.eq);
+  const lyric = useLyricLine(p.song, p.time, s.islandLyric);
+  useEffect(() => { p.audio.defaultPlaybackRate = p.audio.playbackRate = s.rate; }, [s.rate]);
+  useEffect(() => {
+    const key = (e) => {
+      if (/INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
+      if (e.code === 'Space') { e.preventDefault(); p.toggle(); }
+      if (e.ctrlKey && e.key === 'ArrowRight') p.step(1);
+      if (e.ctrlKey && e.key === 'ArrowLeft') p.step(-1);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  const [db, setDb] = useState({ songs: [], playlists: {} });
+  const [view, setView] = useState('Home');
+  const [query, setQuery] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [devices, setDevices] = useState(false);
+  const [noSide, setNoSide] = useState(false);
+  const [favs, setFavs] = useState(() => { try { return JSON.parse(localStorage.getItem('favorites')) || []; } catch { return []; } });
+  const [slim, setSlim] = useState(false);
+  const icons = { Home: 'home', Library: 'library', Queue: 'queue', Favorites: 'heart', Online: 'online', Lyrics: 'lyrics', Settings: 'settings' };
+  const stats = useStats(p.song?.url, p.playing);
+  const panel = view === 'Online' || view === 'Home' || view === 'Lyrics' || view === 'Settings';
+  useEffect(() => {
+    window.api.onCommand((c) => c.startsWith('vol:') ? (p.audio.volume = Math.min(1, Math.max(0, p.audio.volume + +c.slice(4)))) : c.startsWith('seek:') ? p.seek(+c.slice(5)) : ({ toggle: p.toggle, next: () => p.step(1), prev: () => p.step(-1) })[c]?.());
+  });
+  useEffect(() => {
+    window.api.sendState({ title: p.song?.title, artist: p.song?.artist, playing: p.playing, cover, speed: s.speed, theme: s.theme, style: s.style, time: p.time, duration: p.duration, lyric, peek: s.islandPeek, volume: p.audio.volume,
+      hue: document.documentElement.style.getPropertyValue('--hue') });
+  });
+  useEffect(() => {
+    const start = (songs) => songs.length && p.play(songs, 0);
+    window.api.onOpenFiles(start);
+    window.api.launchFiles().then(start);
+  }, []);
+  // 2. album art for the Windows media controls
+  useEffect(() => {
+    if (!p.song) return;
+    const { title, artist, album } = p.song;
+    navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album,
+      artwork: cover ? [{ src: cover, sizes: '512x512', type: cover.slice(5, cover.indexOf(';')) }] : [] });
+  }, [p.song?.url, cover]);
+  useEffect(() => { window.api.load().then(setDb); }, []);
+
+  const lists = db.playlists;
+  const saveLists = (playlists) => { setDb({ ...db, playlists }); window.api.savePlaylists(playlists); };
+  const source = view === 'Library' ? db.songs
+    : view === 'Queue' ? p.queue
+    : view === 'Favorites' ? db.songs.filter((s) => favs.includes(s.url))
+    : (lists[view] || []).map((u) => db.songs.find((s) => s.url === u)).filter(Boolean);
+  const shown = source.filter((s) =>
+    `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(query.toLowerCase()));
+
+  const like = () => {
+    if (!p.song || p.song.url.startsWith('http')) return;
+    const next = favs.includes(p.song.url) ? favs.filter((u) => u !== p.song.url) : [...favs, p.song.url];
+    setFavs(next);
+    localStorage.setItem('favorites', JSON.stringify(next));
+  };
+  const addFolder = async () => {
+    setBusy(true);
+    try { setDb(await window.api.addFolder()); } finally { setBusy(false); }
+  };
+  const create = (e) => {
+    e.preventDefault();
+    const n = name.trim();
+    if (n && !Object.keys(icons).includes(n) && !lists[n]) saveLists({ ...lists, [n]: [] });
+    setName('');
+  };
+  const addTo = (n, url) => {
+    if (n && !lists[n].includes(url)) saveLists({ ...lists, [n]: [...lists[n], url] });
+  };
+
+  return (
+    <MotionConfig reducedMotion="user" transition={spring(s.speed)}>
+    <div className={`app${slim ? ' slim' : ''}${view === 'Home' ? ' wide' : ''}${noSide ? ' noside' : ''}`}>
+      <nav>
+        <button onClick={() => setSlim(!slim)} title={slim ? 'Expand menu' : 'Collapse menu'}><Icon name={slim ? 'expand' : 'collapse'} /><em>Vinylume</em></button>
+        {[...Object.keys(icons), ...Object.keys(lists)].map((v) => (
+          <button key={v} className={v === view ? 'on' : ''} title={v} onClick={() => setView(v)}>
+            {v === view && <motion.i layoutId="pill" className="pill" />}<Icon name={icons[v] || 'list'} /><em>{v}</em>
+          </button>
+        ))}
+        <form onSubmit={create}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New playlist" />
+        </form>
+        <button className="fill" onClick={addFolder} disabled={busy}><Icon name="folder" /><em>{busy ? 'Scanning' : 'Add folder'}</em></button>
+      </nav>
+
+      <main>
+        {view === 'Home' && <Home songs={db.songs} stats={stats} play={p.play} />}
+        {view === 'Online' && <Online play={p.play} current={p.song?.url} />}
+        {view === 'Lyrics' && <Lyrics song={p.song} time={p.time} duration={p.duration} seek={p.seek} />}
+        {view === 'Settings' && <Settings s={s} set={set} p={p} folders={db.folders || []}
+          library={{ add: addFolder, rescan: async () => setDb(await window.api.rescan()),
+            remove: async (f) => setDb(await window.api.removeFolder(f)) }} />}
+        {!panel && <>
+        {lists[view] && <button onClick={() => { const { [view]: _, ...rest } = lists; saveLists(rest); setView('Library'); }}>Delete playlist</button>}
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search songs, artists, albums" />
+        {!shown.length && <p>No songs here. Add a music folder or change your search.</p>}
+        <motion.ul key={view} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}>
+          {shown.map((s, i) => (
+            <li key={s.url + i} className={p.song?.url === s.url ? 'on' : ''}>
+              <button className="row" onClick={() => p.play(shown, i)}>
+                <b>{s.title}</b><span>{s.artist}</span><span>{s.album}</span>
+              </button>
+              <button title="Add to queue" onClick={() => p.enqueue(s)}><Icon name="queue" /></button>
+              <Pick placeholder="Add to" options={Object.keys(lists).map((n) => [n, n])} onChange={(n) => addTo(n, s.url)} />
+            </li>
+          ))}
+        </motion.ul>
+        </>}
+      </main>
+
+      <aside>
+        <AnimatePresence mode="popLayout">
+          <motion.div key={p.song?.url || 'none'} initial={{ scale: 0.6, opacity: 0, x: 60 }}
+            animate={{ scale: p.playing ? 1.05 : 0.92, opacity: 1, x: 0 }} exit={{ scale: 0.6, opacity: 0, x: -60 }}>
+            <div className={'disc' + (p.playing ? ' spin' : '')}>
+              {cover && <img src={cover} alt="Album art" />}
+            </div>
+          </motion.div>
+        </AnimatePresence>
+        <b>{p.song?.title || 'Nothing playing'}</b>
+        <span>{p.song?.artist}</span>
+        {p.song && <small className="chip">{[p.song.khz && `${p.song.khz} kHz`, p.song.kbps && `${p.song.kbps} kbps`,
+          p.song.url.startsWith('http') ? 'Online' : p.song.url.split('.').pop().toUpperCase()].filter(Boolean).join(' | ')}</small>}
+      </aside>
+
+      <footer>
+        <Controls p={p} liked={favs.includes(p.song?.url)} like={like} />
+        <span>{clock(p.time)}</span>
+        <Wave time={p.time} duration={p.duration} playing={p.playing} seek={p.seek} />
+        <span>{clock(p.duration)}</span>
+        <button title={noSide ? 'Show side panel' : 'Hide side panel'} onClick={() => setNoSide(!noSide)}><Icon name="panel" /></button>
+        <button title="Connect device" onClick={() => setDevices(!devices)}><Icon name="headphones" /></button>
+      </footer>
+      <AnimatePresence>
+        {devices && <Devices audio={p.audio} playing={p.playing} close={() => setDevices(false)} />}
+      </AnimatePresence>
+    </div>
+    </MotionConfig>
+  );
+}
