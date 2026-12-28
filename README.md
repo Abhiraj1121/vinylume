@@ -14,6 +14,14 @@ Vinylume is an open source music player that shrinks into an island at the top o
 
 <img src="docs/features.svg" width="100%" alt="Floating island, synced lyrics, two styles, equalizer, offline library, online music and AI">
 
+## Introduction
+
+<video src="https://github.com/Abhiraj1121/vinylume/blob/main/docs/Vinylume-Launch.mp4" controls="controls" style="max-width: 730px;">
+</video>
+
+<img src="docs/wave.svg" alt="100%" alt="">
+
+
 ## Looks
 
 <img src="docs/themes.jpg" width="100%" alt="Material and Liquid glass in dark and light, from a Linux test run">
