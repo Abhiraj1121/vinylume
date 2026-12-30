@@ -4,7 +4,7 @@ Read this first, then only the files the task needs.
 ## Project
 Open source (MIT) Windows music player. Inspired by PixelPlayer (do not copy its code or design assets).
 Repo: github.com/Abhiraj1121/vinylume | Site: abhiraj1121.github.io/vinylume
-Version 0.9.0 beta. 1.0.0 is reserved for the full release.
+Version 0.9.1 beta. 1.0.0 is reserved for the full release.
 
 ## Owner's rules
 - The owner vibe codes: give complete, working changes and test instructions. Ask before large changes.
@@ -31,6 +31,7 @@ Node 22.12+ (26 works).
 | src/core/ | Pure lyrics, stats and settings logic. No React, Electron or OS code |
 | test/ | `npm test` (unit), `npm run test:smoke` (launches the app). CI: .github/workflows/test.yml |
 | src/App.jsx | Layout, navigation, playlists, wiring |
+| src/useFileDrop.js, DropIntro.jsx, core/dropfiles.mjs | Files dragged in from the system, and their animations (not Vinylume Drop) |
 | src/usePlayer.js | Playback, queue, shuffle, repeat, sleep timer |
 | src/settings.js | Settings state and defaults, spring, equalizer |
 | src/Settings.jsx | Settings menu and pages, color presets |

@@ -1,6 +1,7 @@
 const { app, BrowserWindow, safeStorage } = require('electron');
 app.setPath('userData', process.env.DROP_DIR);
 app.setPath('music', process.env.DROP_DIR);
+for (const n of ['videos', 'downloads']) app.setPath(n, require('path').join(process.env.DROP_DIR, n));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-audio-output');
 // Test machines have no keyring, so a stand-in is used here only

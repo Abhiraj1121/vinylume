@@ -10,6 +10,7 @@ const PRESETS = { Flat: [0, 0, 0, 0, 0], 'Bass boost': [7, 4, 0, 0, 0], Vocal: [
 const COLORS = [['Violet', 260], ['Indigo', 232], ['Ocean', 205], ['Teal', 175], ['Forest', 130], ['Lime', 85], ['Amber', 40],
   ['Coral', 12], ['Crimson', 350], ['Rose', 325], ['AMOLED black', 260, 'amoled'], ['Monochrome', 250, 'mono']];
 const PAGES = [
+  ['General', 'Automatic folder scanning', 'file', 260],
   ['Music management', 'Folders and library refresh', 'folder', 205],
   ['Appearance', 'Style, theme, colors and motion', 'palette', 340],
   ['Playback', 'Speed, sleep timer and shortcuts', 'library', 320],
@@ -53,6 +54,11 @@ export default function Settings({ s, set, p, folders, library, drop, runDrop, p
   );
 
   const pages = {
+    General: <>
+      {check('Scan folders automatically', s.autoScan, (autoScan) => set({ autoScan }))}
+      <p>Every 4 minutes: Music, Videos, Downloads\Vinylume and the folders you added.</p>
+      <button onClick={library.rescan} disabled={library.scanning}>{library.scanning ? 'Scanning' : 'Refresh now'}</button>
+    </>,
     'Music management': <>
       <button className="fill" onClick={library.add}>Add folder</button>
       <button onClick={library.rescan}>Rescan folders</button>
@@ -71,6 +77,7 @@ export default function Settings({ s, set, p, folders, library, drop, runDrop, p
         ))}
       </div>
       {s.hue !== null && slider('Accent color', s.hue, 0, 359, 1, (hue) => set({ hue, palette: '' }))}
+      {check('Drop animations', s.dropAnim, (dropAnim) => set({ dropAnim }))}
       {slider('Animation speed', s.speed, 0.5, 2, 0.1, (speed) => set({ speed }))}
     </>,
     Playback: <>
@@ -116,7 +123,7 @@ export default function Settings({ s, set, p, folders, library, drop, runDrop, p
       <p>{note}</p>
     </>,
     About: <>
-      <p>Vinylume 0.9.0 (beta)</p>
+      <p>Vinylume 0.9.1 (beta)</p>
       <p>Plays MP3, FLAC, AAC, M4A, ALAC, OGG, Opus, WAV, WebM, AIFF, WMA, APE, WavPack, DSD, MKA, AC3, AMR, TTA and Musepack. Formats such as ALAC, AIFF, WMA, APE and DSD need FFmpeg installed on this PC.</p>
     </>
   };

@@ -4,6 +4,8 @@ const path = require('path');
 
 const root = process.env.SMOKE_DIR;
 app.setPath('userData', path.join(root, 'profile'));
+// Keeps automatic scanning away from the real folders
+for (const n of ['music', 'videos', 'downloads']) app.setPath(n, path.join(root, 'default', n));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
 
@@ -94,6 +96,31 @@ app.whenReady().then(async () => {
     })()`);
     await until(win, "(document.querySelector('.bubbles .note')?.textContent || '').includes('was not sent')", 'thrown song lands, marked as preview');
     await js(win, 'window.api.dropEnable(false)');
+
+    const fs2 = require('fs');
+    const dropped = [path.join(root, 'Drop One.wav'), path.join(root, 'notes.txt'), path.join(root, 'Drop Two.wav')];
+    fs2.copyFileSync(path.join(root, 'Moved.wav'), dropped[0]);
+    fs2.copyFileSync(path.join(root, 'Moved.wav'), dropped[2]);
+    fs2.writeFileSync(dropped[1], 'x');
+    win.webContents.debugger.attach();
+    const dragIn = async () => {
+      for (const type of ['dragEnter', 'dragOver', 'drop']) {
+        await win.webContents.debugger.sendCommand('Input.dispatchDragEvent', { type, x: 300, y: 200, data: { items: [], files: dropped, dragOperationsMask: 1 } });
+      }
+    };
+    await dragIn();
+    await until(win, "!!document.querySelector('.intro-vinyl')", 'sleeve animation shows');
+    await until(win, "document.querySelector('aside b').textContent === 'Drop One'", 'dropped file plays');
+    await until(win, "(document.querySelector('.drop-note')?.textContent || '').startsWith('1 file')", 'unsupported file is reported');
+    await until(win, "!document.querySelector('.intro')", 'animation ends');
+    await js(win, "localStorage.setItem('settings', JSON.stringify({ dropAnim: false })); location.reload()");
+    await wait(500);
+    await until(win, "!!document.querySelector('.track')", 'reload');
+    await js(win, "window.sawIntro = false; new MutationObserver(() => { if (document.querySelector('.intro')) window.sawIntro = true; }).observe(document.body, { childList: true, subtree: true })");
+    await dragIn();
+    await until(win, "document.querySelector('aside b').textContent === 'Drop One'", 'plays with animations off');
+    assert.equal(await js(win, 'window.sawIntro'), false, 'no animation when off');
+    win.webContents.debugger.detach();
 
     await until(island, "!!document.querySelector('.island')", 'island loads');
     await until(island, "document.querySelector('.island b').textContent.length > 0", 'island gets state');

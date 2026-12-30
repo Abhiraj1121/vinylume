@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   cover: (url) => ipcRenderer.invoke(url.startsWith('http') ? 'onlineCover' : 'cover', url),
   sendState: (s) => ipcRenderer.send('state', s),
@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld('api', {
   onDropPause: (fn) => { ipcRenderer.removeAllListeners('dropPause'); ipcRenderer.on('dropPause', () => fn()); },
   dropReset: () => ipcRenderer.invoke('dropReset'),
   onDropState: (fn) => { ipcRenderer.removeAllListeners('dropState'); ipcRenderer.on('dropState', (_, s) => fn(s)); },
+  filePath: (file) => webUtils.getPathForFile(file),
+  openDropped: (paths) => ipcRenderer.invoke('openDropped', paths),
   load: () => ipcRenderer.invoke('load'),
   addFolder: () => ipcRenderer.invoke('addFolder'),
   savePlaylists: (p) => ipcRenderer.invoke('savePlaylists', p)

@@ -60,18 +60,26 @@ async function isVideo(file) {
   } finally { await handle.close(); }
 }
 
-async function scan(dir, out) {
-  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+// known: earlier entries by URL, reused while the file is unchanged. skip: removed folders. failed: unreadable ones
+async function scan(dir, out, known = new Map(), skip = [], failed = []) {
+  if (skip.includes(dir)) return out;
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => { failed.push(dir); return []; });
   const { parseFile } = await import('music-metadata');
   for (const e of entries) {
     const file = path.join(dir, e.name);
-    if (e.isDirectory()) await scan(file, out);
+    if (e.isDirectory()) await scan(file, out, known, skip, failed);
     else if (AUDIO.test(e.name)) {
+      const st = await fs.stat(file).catch(() => null);
+      if (!st) continue;
+      const stamp = `${st.size}:${st.mtimeMs}`;
+      const old = known.get(pathToFileURL(file).href);
+      if (old?.stamp === stamp) { out.push(old); continue; }
       const meta = await parseFile(file, { skipCovers: true }).catch(() => null);
       out.push({
         id: await trackId(file),
         video: await isVideo(file).catch(() => false),
         url: pathToFileURL(file).href,
+        stamp,
         convert: CONVERT.test(e.name) || /alac/i.test(meta?.format.codec || ''),
         title: meta?.common.title || path.parse(e.name).name,
         artist: meta?.common.artist || 'Unknown artist',
@@ -82,6 +90,28 @@ async function scan(dir, out) {
     }
   }
   return out;
+}
+
+const under = (dir) => pathToFileURL(path.join(dir, path.sep)).href;
+
+// Returns the song list after reading the folders, or null when nothing changed
+async function refreshSongs(songs, roots, skip = []) {
+  const known = new Map(songs.map((s) => [s.url, s]));
+  const found = new Map();
+  const read = [];
+  const failed = [];
+  for (const dir of roots) {
+    // A folder that is missing, such as an unplugged drive, keeps its songs
+    if (!(await fs.stat(dir).catch(() => null))) continue;
+    for (const s of await scan(dir, [], known, skip, failed)) found.set(s.url, s);
+    read.push(under(dir));
+  }
+  const kept = failed.map(under);
+  const next = songs
+    .filter((s) => found.has(s.url) || !read.some((p) => s.url.startsWith(p)) || kept.some((p) => s.url.startsWith(p)))
+    .map((s) => found.get(s.url) || s);
+  next.push(...[...found.values()].filter((s) => !known.has(s.url)));
+  return next.length === songs.length && next.every((s, i) => s === songs[i]) ? null : next;
 }
 
 async function readSongs(args) {
@@ -104,4 +134,4 @@ async function readSongs(args) {
   return out;
 }
 
-module.exports = { AUDIO, CONVERT, scan, readSongs, trackId, findMoves, mergeMoves, isVideo };
+module.exports = { refreshSongs, AUDIO, CONVERT, scan, readSongs, trackId, findMoves, mergeMoves, isVideo };

@@ -71,6 +71,8 @@ export function usePlayer() {
     audio, sleep, setSleep, song, upNext, queue, index, playing, time, shuffle, repeat,
     duration: audio.duration || 0,
     play, toggle, step,
+    // Adds to a queue only while it is still the one that began with this song
+    append: (first, more) => setQueue((q) => (q[0] === first ? [...q, ...more] : q)),
     seek: (t) => { audio.currentTime = t; setTime(t); },
     enqueue: (s) => (queue.length ? setQueue([...queue, s]) : play([s], 0)),
     flipShuffle: () => setShuffle(!shuffle),

@@ -10,15 +10,21 @@ require('./online.cjs');
 require('./extra.cjs');
 require('./drop.cjs');
 const ICON = path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
-const { scan, readSongs, trackId, findMoves, mergeMoves } = require('./library.cjs');
+const { refreshSongs, scan, readSongs, trackId, findMoves, mergeMoves } = require('./library.cjs');
 const dbFile = () => path.join(app.getPath('userData'), 'library.json');
 let db = { songs: [], playlists: {} };
 
 // Written to a second file first, so a crash cannot leave a half-written library
-const save = async () => {
+// Writes and library changes each wait their turn
+const inTurn = () => { let last = Promise.resolve(); return (job) => { const next = last.then(job); last = next.catch(() => {}); return next; }; };
+const writing = inTurn();
+const changing = inTurn();
+const save = () => writing(async () => {
   await fs.writeFile(dbFile() + '.tmp', JSON.stringify(db));
   await fs.rename(dbFile() + '.tmp', dbFile());
-};
+});
+// Folders that are scanned without being added
+const defaultFolders = () => [app.getPath('music'), app.getPath('videos'), path.join(app.getPath('downloads'), 'Vinylume')];
 // Copies the library once, before the first change of a given kind
 const backup = (name) => fs.copyFile(dbFile(), dbFile().replace('.json', `.${name}.json`), require('fs').constants.COPYFILE_EXCL).catch(() => {});
 
@@ -33,7 +39,8 @@ async function applyMoves(before) {
 }
 
 ipcMain.handle('launchFiles', () => readSongs(process.argv.slice(1)));
-ipcMain.handle('load', async () => {
+ipcMain.handle('openDropped', (_, paths) => readSongs(paths.filter(Boolean)));
+const load = async () => {
   let text;
   try { text = await fs.readFile(dbFile(), 'utf8'); } catch { return db; }
   try { db = JSON.parse(text); } catch { await backup('damaged'); return db; }
@@ -46,41 +53,54 @@ ipcMain.handle('load', async () => {
     if (added) await save();
   }
   return db;
-});
+};
+ipcMain.handle('load', () => changing(async () => {
+  await load();
+  db.auto = defaultFolders();
+  await fs.mkdir(db.auto[2], { recursive: true }).catch(() => {});
+  return db;
+}));
 ipcMain.handle('addFolder', async () => {
   const r = await dialog.showOpenDialog({ properties: ['openDirectory'] });
   if (r.canceled) return db;
-  const found = await scan(r.filePaths[0], []);
-  const before = [...db.songs];
-  const known = new Set(db.songs.map((s) => s.url));
-  db.folders = [...new Set([...(db.folders || []), r.filePaths[0]])];
-  db.songs.push(...found.filter((s) => !known.has(s.url)));
-  await applyMoves(before);
-  db.moves = mergeMoves(db.moves, {}, db.songs);
-  await save();
-  return db;
+  return changing(async () => {
+    const dir = r.filePaths[0];
+    const found = await scan(dir, []);
+    const before = [...db.songs];
+    const known = new Set(db.songs.map((s) => s.url));
+    db.folders = [...new Set([...(db.folders || []), dir])];
+    db.excluded = (db.excluded || []).filter((f) => f !== dir);
+    db.songs.push(...found.filter((s) => !known.has(s.url)));
+    await applyMoves(before);
+    db.moves = mergeMoves(db.moves, {}, db.songs);
+    await save();
+    return db;
+  });
 });
-ipcMain.handle('removeFolder', async (_, dir) => {
+ipcMain.handle('removeFolder', (_, dir) => changing(async () => {
   const prefix = pathToFileURL(path.join(dir, path.sep)).href;
   db.songs = db.songs.filter((s) => !s.url.startsWith(prefix));
   db.folders = (db.folders || []).filter((f) => f !== dir);
+  // Remembered, so that scanning a parent folder does not bring it back
+  db.excluded = [...new Set([...(db.excluded || []), dir])];
   await save();
   return db;
-});
-ipcMain.handle('rescan', async () => {
+}));
+// Returns null when nothing changed
+ipcMain.handle('rescan', () => changing(async () => {
+  const skip = db.excluded || [];
+  const roots = [...new Set([...(db.folders || []), ...defaultFolders().filter((d) => !skip.includes(d))])];
   // All folders are read before anything changes, so a file moved between folders is found
   const before = [...db.songs];
-  for (const dir of db.folders || []) {
-    if (!(await fs.stat(dir).catch(() => null))) continue;
-    const prefix = pathToFileURL(path.join(dir, path.sep)).href;
-    const found = await scan(dir, []);
-    db.songs = [...db.songs.filter((s) => !s.url.startsWith(prefix)), ...found];
-  }
+  const songs = await refreshSongs(db.songs, roots, skip);
+  if (!songs) return null;
+  await backup('before-auto-scan');
+  db.songs = songs;
   await applyMoves(before);
   db.moves = mergeMoves(db.moves, {}, db.songs);
   await save();
   return db;
-});
+}));
 ipcMain.handle('savePlaylists', (_, p) => { db.playlists = p; return save(); });
 
 ipcMain.handle('cover', async (_, url) => {

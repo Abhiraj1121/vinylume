@@ -19,6 +19,8 @@ import DropInbox from './DropInbox.jsx';
 import DropLayer from './DropLayer.jsx';
 import { useDrop } from './useDrop.js';
 import Wave from './Wave.jsx';
+import DropIntro from './DropIntro.jsx';
+import { useFileDrop } from './useFileDrop.js';
 import { Icon } from './icons.jsx';
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -90,6 +92,17 @@ export default function App() {
     setDb(next);
   };
   useEffect(() => { window.api.load().then(applyLibrary); }, []);
+  const [scanning, setScanning] = useState(false);
+  const refresh = async () => {
+    setScanning(true);
+    try { const next = await window.api.rescan(); if (next) applyLibrary(next); } finally { setScanning(false); }
+  };
+  useEffect(() => {
+    if (!s.autoScan) return;
+    refresh();
+    const timer = setInterval(refresh, 4 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [s.autoScan]);
 
   const lists = db.playlists;
   const saveLists = (playlists) => { setDb({ ...db, playlists }); window.api.savePlaylists(playlists); };
@@ -108,6 +121,7 @@ export default function App() {
   };
   const video = useVideo(p);
   const [drop, runDrop] = useDrop();
+  const files = useFileDrop(p, s.dropAnim);
   useEffect(() => {
     window.api.onDropPause(() => p.audio.pause());
     window.api.onDropPlay(({ song, positionMs, playing, handoffId }) => {
@@ -155,11 +169,12 @@ export default function App() {
         {view === 'Online' && <Online play={p.play} current={p.song?.url} />}
         {view === 'Lyrics' && <button className="swap" onClick={() => set({ discSide: s.discSide === 'left' ? 'right' : 'left' })}><Icon name="swap" />Swap disc and lyrics</button>}
         {view === 'Lyrics' && <Lyrics song={p.song} time={p.time} duration={p.duration} seek={p.seek} />}
-        {view === 'Settings' && <Settings s={s} set={set} p={p} drop={drop} runDrop={runDrop} playReceived={playReceived} folders={db.folders || []}
-          library={{ add: addFolder, rescan: async () => applyLibrary(await window.api.rescan()),
+        {view === 'Settings' && <Settings s={s} set={set} p={p} drop={drop} runDrop={runDrop} playReceived={playReceived} folders={[...new Set([...(db.folders || []), ...(db.auto || []).filter((f) => !db.excluded?.includes(f))])]}
+          library={{ add: addFolder, rescan: refresh, scanning,
             remove: async (f) => setDb(await window.api.removeFolder(f)) }} />}
         {!panel && <>
         {lists[view] && <button onClick={() => { const { [view]: _, ...rest } = lists; saveLists(rest); setView('Library'); }}>Delete playlist</button>}
+        {view === 'Library' && <button onClick={refresh} disabled={scanning}>{scanning ? 'Scanning' : 'Refresh'}</button>}
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search songs, artists, albums" />
         {!shown.length && <p>No songs here. Add a music folder or change your search.</p>}
         <motion.ul key={view} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}>
@@ -206,8 +221,9 @@ export default function App() {
         <button title={noSide ? 'Show side panel' : 'Hide side panel'} onClick={() => setNoSide(!noSide)}><Icon name="panel" /></button>
         <button title="Connect device" onClick={() => setDevices(!devices)}><Icon name="headphones" /></button>
       </footer>
-      <Video p={p} open={video.open} close={video.close} fix={video.fix} cancel={video.cancel}
+      <Video p={p} open={video.open && !files.intro?.video} close={video.close} fix={video.fix} cancel={video.cancel}
         liked={favs.includes(p.song?.url)} like={like} />
+      <DropIntro {...files} cover={cover} />
       <DropInbox d={drop} run={runDrop} />
       <DropLayer d={drop} run={runDrop} songs={db.songs} current={p.song} />
       <AnimatePresence>
